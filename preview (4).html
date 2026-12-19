@@ -1,0 +1,133 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MIRAD - Leaflet Test</title>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+<style>
+body {
+  margin: 0;
+  background: #101827;
+  color: white;
+  font-family: Arial;
+  text-align: center;
+}
+h3 { padding: 10px; }
+#map {
+  width: 96%;
+  height: 78vh;
+  margin: auto;
+  background: #182438;
+  border: 1px solid #38bdf8;
+}
+#status { padding: 10px; }
+</style>
+</head>
+
+<body>
+
+<h3>اختبار الصورة الهرمية - MIRAD</h3>
+<div id="map"></div>
+<p id="status">جاري تحميل الصورة...</p>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+const BASE = "https://feref99-art.github.io/mirad3000/";
+const WIDTH = 23889;
+const HEIGHT = 14553;
+const TILE = 256;
+
+const status = document.getElementById("status");
+
+async function start() {
+  try {
+    const response = await fetch(BASE + "image_pyramid.dzi");
+
+    if (!response.ok) {
+      throw new Error("تعذر تحميل ملف DZI");
+    }
+
+    const xml = new DOMParser().parseFromString(
+      await response.text(), "text/xml"
+    );
+
+    const root = xml.documentElement;
+    const size = xml.getElementsByTagName("Size")[0];
+
+    const width = Number(size.getAttribute("Width"));
+    const height = Number(size.getAttribute("Height"));
+    const tileSize = Number(root.getAttribute("TileSize"));
+    const overlap = Number(root.getAttribute("Overlap"));
+    const format = root.getAttribute("Format");
+
+    const maxLevel = Math.ceil(
+      Math.log2(Math.max(width, height))
+    );
+
+    const map = L.map("map", {
+      crs: L.CRS.Simple,
+      minZoom: -2,
+      maxZoom: 4,
+      zoomSnap: 0.25,
+      attributionControl: false
+    });
+
+    const bounds = L.latLngBounds(
+      [-height, 0],
+      [0, width]
+    );
+
+    const DeepZoomLayer = L.TileLayer.extend({
+      getTileUrl: function(coords) {
+        const level = Math.floor(coords.z + maxLevel - 4);
+        const actualLevel = Math.max(0, Math.min(maxLevel, level));
+
+        const scale = Math.pow(2, maxLevel - actualLevel);
+        const cols = Math.ceil(width / (tileSize * scale));
+        const rows = Math.ceil(height / (tileSize * scale));
+
+        const x = coords.x;
+        const y = -coords.y - 1;
+
+        if (x < 0 || y < 0 || x >= cols || y >= rows) {
+          return "";
+        }
+
+        return BASE + "image_pyramid_files/" +
+          actualLevel + "/" + x + "_" + y + "." + format;
+      }
+    });
+
+    const layer = new DeepZoomLayer("", {
+      tileSize: 256,
+      minZoom: -2,
+      maxZoom: 4,
+      noWrap: true,
+      bounds: bounds
+    });
+
+    layer.addTo(map);
+    map.fitBounds(bounds);
+
+    status.textContent = "تم تشغيل Leaflet. جرّب التكبير والسحب.";
+
+    layer.on("tileerror", function() {
+      status.textContent = "حدث خطأ أثناء تحميل بلاطات الصورة.";
+    });
+
+  } catch (error) {
+    status.textContent = "خطأ: " + error.message;
+    console.error(error);
+  }
+}
+
+start();
+</script>
+
+</body>
+</html>
